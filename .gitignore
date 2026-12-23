@@ -1,0 +1,26 @@
+﻿# Environment & secrets
+.env
+*.env
+*.pem
+*.key
+*.ppk
+id_rsa*
+id_ed25519*
+*credentials*
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.db
+*.sqlite3
+
+# Node / Vite
+node_modules/
+frontend/dist/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
