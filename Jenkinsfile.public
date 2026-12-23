@@ -13,13 +13,34 @@ pipeline {
             }
         }
 
+        // This job can run at the same time as Jenkinsfile.
+        // It uses its own test container name (docbridge-public-test) and port (18001),
+        // and it waits up to 120 s for the container to answer /health, because
+        // two Docker starts at the same time can make startup slower.
         stage('Test') {
             steps {
                 sh '''
+                    set -e
                     docker rm -f docbridge-public-test || true
                     docker run -d --name docbridge-public-test -p 18001:8000 $IMAGE
-                    curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://localhost:18001/health
-                    docker rm -f docbridge-public-test
+
+                    for i in $(seq 1 60); do
+                        if [ "$(docker inspect -f '{{.State.Running}}' docbridge-public-test 2>/dev/null)" != "true" ]; then
+                            echo "Test container stopped before it was ready."
+                            break
+                        fi
+                        if curl -fsS --max-time 3 http://localhost:18001/health; then
+                            echo "Application health check passed."
+                            docker rm -f docbridge-public-test
+                            exit 0
+                        fi
+                        sleep 2
+                    done
+
+                    echo "Test container did not become ready in time."
+                    docker logs docbridge-public-test || true
+                    docker rm -f docbridge-public-test || true
+                    exit 1
                 '''
             }
         }
@@ -51,7 +72,7 @@ pipeline {
 
         stage('Verify') {
             steps {
-                sh 'curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://$EC2_HOST:8000/health'
+                sh 'curl -fsS --retry 30 --retry-delay 3 --retry-all-errors --max-time 5 http://$EC2_HOST:8000/health'
             }
         }
     }

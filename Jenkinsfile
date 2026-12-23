@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -24,6 +23,10 @@ pipeline {
             }
         }
 
+        // This job can run at the same time as Jenkinsfile.public.
+        // It uses its own test container name (docbridge-test) and port (18000),
+        // and it waits up to 120 s for the container to answer /health, because
+        // two Docker starts at the same time can make startup slower.
         stage('Test Application') {
             steps {
                 sh '''
@@ -34,8 +37,12 @@ pipeline {
                         -p 18000:8000 \
                         ${IMAGE_NAME}:latest
 
-                    for i in $(seq 1 15); do
-                        if curl -fsS http://localhost:18000/health; then
+                    for i in $(seq 1 60); do
+                        if [ "$(docker inspect -f '{{.State.Running}}' docbridge-test 2>/dev/null)" != "true" ]; then
+                            echo "Test container stopped before it was ready."
+                            break
+                        fi
+                        if curl -fsS --max-time 3 http://localhost:18000/health; then
                             echo "Application health check passed."
                             docker rm -f docbridge-test
                             exit 0
@@ -43,7 +50,8 @@ pipeline {
                         sleep 2
                     done
 
-                    docker logs docbridge-test
+                    echo "Test container did not become ready in time."
+                    docker logs docbridge-test || true
                     docker rm -f docbridge-test || true
                     exit 1
                 '''
@@ -91,15 +99,20 @@ pipeline {
                 sh '''
                     set -e
 
-                    for i in $(seq 1 15); do
-                        if curl -fsS http://localhost:8000/health; then
+                    for i in $(seq 1 45); do
+                        if [ "$(docker inspect -f '{{.State.Running}}' ${CONTAINER_NAME} 2>/dev/null)" != "true" ]; then
+                            echo "Deployed container stopped before it was ready."
+                            break
+                        fi
+                        if curl -fsS --max-time 3 http://localhost:8000/health; then
                             echo "Deployment successful!"
                             exit 0
                         fi
                         sleep 2
                     done
 
-                    docker logs ${CONTAINER_NAME}
+                    echo "Deployment did not become ready in time."
+                    docker logs ${CONTAINER_NAME} || true
                     exit 1
                 '''
             }
@@ -116,4 +129,3 @@ pipeline {
         }
     }
 }
-
