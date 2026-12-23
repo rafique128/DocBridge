@@ -15,6 +15,9 @@ export default function Containers() {
   const [containers, setContainers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [logs, setLogs] = useState(null);
+  const [logsLoading, setLogsLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -69,17 +72,38 @@ export default function Containers() {
   }, [serverId]);
 
   async function handleAction(container, action) {
+    if (action === "delete" && !window.confirm(`Delete container "${container.name}"?`)) {
+      return;
+    }
     setActingId(container.id);
     setError("");
     setNotice("");
     try {
       await containersApi.action(serverId, container.id, action);
       setNotice(`${action} sent for "${container.name}".`);
+      if (action === "delete") {
+        if (selected?.id === container.id) setSelected(null);
+        if (logs?.containerId === container.id) setLogs(null);
+      }
       await loadContainers(serverId);
     } catch (err) {
       setError(getError(err, `Failed to ${action} container.`));
     } finally {
       setActingId(null);
+    }
+  }
+
+  async function handleLogs(container) {
+    setLogsLoading(true);
+    setError("");
+    try {
+      const res = await containersApi.logs(serverId, container.id);
+      const data = res.data || {};
+      setLogs({ containerId: container.id, name: container.name, text: data.logs || "" });
+    } catch (err) {
+      setError(getError(err, "Failed to load container logs."));
+    } finally {
+      setLogsLoading(false);
     }
   }
 
@@ -89,7 +113,8 @@ export default function Containers() {
         <div>
           <h1 className="text-2xl font-semibold">Containers</h1>
           <p className="text-sm text-slate-400">
-            List Docker containers on a server and start, stop, or restart them.
+            List Docker containers on a server. View details and logs, start, stop, restart, or
+            delete unprotected containers.
           </p>
         </div>
         <button
@@ -118,6 +143,8 @@ export default function Containers() {
             setLoading(true);
             setError("");
             setNotice("");
+            setSelected(null);
+            setLogs(null);
           }}
           className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
         >
@@ -171,7 +198,17 @@ export default function Containers() {
               containers.map((c) => (
                 <tr key={c.id}>
                   <td className="px-4 py-3 font-mono text-xs">{c.id}</td>
-                  <td className="px-4 py-3 font-medium">{c.name || "-"}</td>
+                  <td className="px-4 py-3 font-medium">
+                    {c.name || "-"}
+                    {c.protected && (
+                      <span
+                        title="Protected containers cannot be deleted from DocBridge."
+                        className="ml-2 rounded bg-amber-950 px-2 py-0.5 text-xs text-amber-300"
+                      >
+                        protected
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 font-mono text-xs">{c.image || "-"}</td>
                   <td className="px-4 py-3">{c.state || "-"}</td>
                   <td className="px-4 py-3">{c.status || "-"}</td>
@@ -188,6 +225,34 @@ export default function Containers() {
                         {actingId === c.id ? "..." : action}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setSelected(c)}
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800"
+                    >
+                      Details
+                    </button>
+                    <button
+                      type="button"
+                      disabled={logsLoading}
+                      onClick={() => handleLogs(c)}
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      Logs
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actingId === c.id || c.protected}
+                      title={
+                        c.protected
+                          ? "Protected container: deletion is blocked"
+                          : "Delete this container"
+                      }
+                      onClick={() => handleAction(c, "delete")}
+                      className="rounded-lg border border-rose-700 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-950 disabled:opacity-40"
+                    >
+                      Delete
+                    </button>
                   </td>
                 </tr>
               ))
@@ -195,6 +260,84 @@ export default function Containers() {
           </tbody>
         </table>
       </div>
+
+      {selected && (
+        <div className="mt-6 rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-lg font-medium">
+              Container details: <span className="font-mono">{selected.name}</span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => setSelected(null)}
+              className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800"
+            >
+              Close
+            </button>
+          </div>
+          <dl className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+            <div>
+              <dt className="text-slate-400">ID</dt>
+              <dd className="font-mono text-xs mt-1">{selected.id}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Image</dt>
+              <dd className="font-mono text-xs mt-1">{selected.image || "-"}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">State</dt>
+              <dd className="mt-1">{selected.state || "-"}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Status</dt>
+              <dd className="mt-1">{selected.status || "-"}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Ports</dt>
+              <dd className="font-mono text-xs mt-1">{selected.ports || "-"}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Protection</dt>
+              <dd className="mt-1">
+                {selected.protected ? "Protected. Delete is blocked." : "Not protected."}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      )}
+
+      {logs && (
+        <div className="mt-6 rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="text-sm text-slate-300">
+              Logs: <span className="font-mono">{logs.name}</span>
+            </div>
+            <div className="space-x-2">
+              <button
+                type="button"
+                disabled={logsLoading}
+                onClick={() => {
+                  const container = containers.find((c) => c.id === logs.containerId);
+                  if (container) handleLogs(container);
+                }}
+                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800 disabled:opacity-50"
+              >
+                Refresh Logs
+              </button>
+              <button
+                type="button"
+                onClick={() => setLogs(null)}
+                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+          <pre className="max-h-80 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-200 whitespace-pre-wrap">
+            {logs.text || "(no log output)"}
+          </pre>
+        </div>
+      )}
     </Layout>
   );
 }

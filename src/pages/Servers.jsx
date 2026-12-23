@@ -23,6 +23,7 @@ function getError(err, fallback) {
 export default function Servers() {
   const [servers, setServers] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [testingId, setTestingId] = useState(null);
@@ -67,7 +68,29 @@ export default function Servers() {
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
-  async function handleCreate(e) {
+  function handleEdit(server) {
+    setEditingId(server.id);
+    setForm({
+      name: server.name || "",
+      cloud_type: server.cloud_type || "private",
+      provider: server.provider || "VirtualBox",
+      ip_address: server.ip_address || "",
+      ssh_username: server.ssh_username || "",
+      ssh_port: server.ssh_port || 22,
+      ssh_key_path: server.ssh_key_path || "",
+      aws_security_group_id: server.aws_security_group_id || "",
+    });
+    setError("");
+    setNotice("");
+  }
+
+  function handleCancelEdit() {
+    setEditingId(null);
+    setForm(INITIAL_FORM);
+    setError("");
+  }
+
+  async function handleSubmit(e) {
     e.preventDefault();
     setSubmitting(true);
     setError("");
@@ -83,12 +106,18 @@ export default function Servers() {
       aws_security_group_id: form.aws_security_group_id.trim() || null,
     };
     try {
-      await serversApi.create(payload);
+      if (editingId) {
+        await serversApi.update(editingId, payload);
+        setNotice(`Updated server "${payload.name}".`);
+      } else {
+        await serversApi.create(payload);
+        setNotice(`Added server "${payload.name}".`);
+      }
+      setEditingId(null);
       setForm(INITIAL_FORM);
-      setNotice(`Added server "${payload.name}".`);
       await loadServers();
     } catch (err) {
-      setError(getError(err, "Failed to create server."));
+      setError(getError(err, editingId ? "Failed to update server." : "Failed to create server."));
     } finally {
       setSubmitting(false);
     }
@@ -129,6 +158,10 @@ export default function Servers() {
         delete next[server.id];
         return next;
       });
+      if (editingId === server.id) {
+        setEditingId(null);
+        setForm(INITIAL_FORM);
+      }
       setNotice(`Deleted server "${server.name}".`);
       await loadServers();
     } catch (err) {
@@ -144,7 +177,7 @@ export default function Servers() {
         <div>
           <h1 className="text-2xl font-semibold">Servers</h1>
           <p className="text-sm text-slate-400">
-            Register servers, test SSH access, and remove old server records.
+            Register servers, test SSH access, edit or remove old server records.
           </p>
         </div>
         <button
@@ -173,9 +206,14 @@ export default function Servers() {
       )}
 
       <form
-        onSubmit={handleCreate}
+        onSubmit={handleSubmit}
         className="mb-6 rounded-xl border border-slate-800 bg-slate-900 p-4 grid grid-cols-1 md:grid-cols-4 gap-3"
       >
+        {editingId && (
+          <div className="md:col-span-4 text-sm text-amber-300">
+            Editing server #{editingId}. Change the values and click Save Changes.
+          </div>
+        )}
         <input
           type="text"
           required
@@ -240,13 +278,28 @@ export default function Servers() {
           onChange={(e) => updateField("aws_security_group_id", e.target.value)}
           className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
         />
-        <div className="md:col-span-4 flex justify-end">
+        <div className="md:col-span-4 flex justify-end gap-2">
+          {editingId && (
+            <button
+              type="button"
+              onClick={handleCancelEdit}
+              className="rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
+            >
+              Cancel
+            </button>
+          )}
           <button
             type="submit"
             disabled={submitting}
             className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50"
           >
-            {submitting ? "Adding..." : "Add Server"}
+            {submitting
+              ? editingId
+                ? "Saving..."
+                : "Adding..."
+              : editingId
+                ? "Save Changes"
+                : "Add Server"}
           </button>
         </div>
       </form>
@@ -315,6 +368,13 @@ export default function Servers() {
                         className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800 disabled:opacity-50"
                       >
                         {testingId === server.id ? "Testing..." : "Test SSH"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(server)}
+                        className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800"
+                      >
+                        Edit
                       </button>
                       <button
                         type="button"

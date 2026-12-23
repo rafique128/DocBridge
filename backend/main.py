@@ -1,4 +1,6 @@
-﻿from fastapi import FastAPI
+import socket
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from config import settings
 from database import Base, engine
@@ -33,7 +35,17 @@ app.include_router(firewall.router)
 app.include_router(monitoring.router)
 
 
+@app.get("/")
+def root():
+    """Sample application root: deployment message and server hostname."""
+    return {
+        "message": "DocBridge sample application deployed successfully.",
+        "hostname": socket.gethostname(),
+        "status": "ok",
+    }
+
+
 @app.get("/health")
 def health():
+    """Health check for Jenkins and deployment verification."""
     return {"status": "ok"}
-
