@@ -1,0 +1,39 @@
+﻿from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from config import settings
+from database import Base, engine
+from routes import containers, firewall, monitoring, pipelines, servers
+
+Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title="DocBridge API", version="1.0.0")
+
+allowed_origins = list(
+    dict.fromkeys(
+        [
+            settings.FRONTEND_ORIGIN,
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ]
+    )
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(servers.router)
+app.include_router(pipelines.router)
+app.include_router(containers.router)
+app.include_router(firewall.router)
+app.include_router(monitoring.router)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+

@@ -1,16 +1,37 @@
-# React + Vite
+# DocBridge
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+DocBridge is a dashboard to manage servers, Jenkins pipelines, Docker containers, firewalls, and server health.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Frontend: React + Vite + Tailwind CSS (root folder, port 5173)
+- Backend: FastAPI + SQLAlchemy + SQLite (folder `backend/`, port 5000)
 
-## React Compiler
+## Run in development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+# Terminal 1: frontend
+npm install
+npm run dev -- --port 5173 --strictPort
 
-## Expanding the ESLint configuration
+# Terminal 2: backend
+cd backend
+venv/Scripts/python -m uvicorn main:app --host 127.0.0.1 --port 5000
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+API docs: http://127.0.0.1:5000/docs
+
+## Configuration
+
+Set these environment variables in `backend/.env` when needed:
+
+- `DATABASE_URL` (default `sqlite:///./DocBridge.db`)
+- `JENKINS_URL`, `JENKINS_USER`, `JENKINS_API_TOKEN`
+- `AWS_REGION`, `FRONTEND_ORIGIN`
+
+Set `VITE_API_BASE_URL` in the frontend to change the API address (default `http://127.0.0.1:5000`).
+
+## CI
+
+- `Jenkinsfile` builds `./backend` and deploys to a private cloud host.
+- `Jenkinsfile.public` builds `./backend` and deploys to AWS EC2.
