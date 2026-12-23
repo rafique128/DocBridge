@@ -1,0 +1,58 @@
+pipeline {
+    agent any
+
+    environment {
+        IMAGE = "rafiquekazi/docbridge-sample:public-${BUILD_NUMBER}"
+        EC2_HOST = '16.4.139.222'
+    }
+
+    stages {
+        stage('Build') {
+            steps {
+                sh 'docker build -t $IMAGE ./sample-app'
+            }
+        }
+
+        stage('Test') {
+            steps {
+                sh '''
+                    docker rm -f docbridge-public-test || true
+                    docker run -d --name docbridge-public-test -p 18001:8000 $IMAGE
+                    curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://localhost:18001/health
+                    docker rm -f docbridge-public-test
+                '''
+            }
+        }
+
+        stage('Push') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-jenkins',
+                        usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker push $IMAGE
+                        docker logout
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy to EC2') {
+            steps {
+                withCredentials([sshUserPrivateKey(credentialsId: 'ec2-ssh-key',
+                        keyFileVariable: 'KEY', usernameVariable: 'SSH_USER')]) {
+                    sh '''
+                        ssh -i "$KEY" -o StrictHostKeyChecking=accept-new "$SSH_USER@$EC2_HOST" \
+                          "docker pull $IMAGE && (docker rm -f docbridge-sample || true) && docker run -d --name docbridge-sample --restart unless-stopped -p 8000:8000 $IMAGE"
+                    '''
+                }
+            }
+        }
+
+        stage('Verify') {
+            steps {
+                sh 'curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://$EC2_HOST:8000/health'
+            }
+        }
+    }
+}
