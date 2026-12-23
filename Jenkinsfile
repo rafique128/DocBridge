@@ -28,9 +28,7 @@ pipeline {
             steps {
                 sh '''
                     set -e
-
                     docker rm -f docbridge-test || true
-
                     docker run -d \
                         --name docbridge-test \
                         -p 18000:8000 \
