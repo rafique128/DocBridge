@@ -15,6 +15,7 @@ export default function Containers() {
   const [containers, setContainers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState(null);
+  const [menuId, setMenuId] = useState(null);
   const [selected, setSelected] = useState(null);
   const [logs, setLogs] = useState(null);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -71,6 +72,13 @@ export default function Containers() {
     };
   }, [serverId]);
 
+  useEffect(() => {
+    if (!menuId) return undefined;
+    const close = () => setMenuId(null);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [menuId]);
+
   async function handleAction(container, action) {
     if (action === "delete" && !window.confirm(`Delete container "${container.name}"?`)) {
       return;
@@ -109,7 +117,7 @@ export default function Containers() {
 
   return (
     <Layout>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Containers</h1>
           <p className="text-sm text-slate-400">
@@ -145,6 +153,7 @@ export default function Containers() {
             setNotice("");
             setSelected(null);
             setLogs(null);
+            setMenuId(null);
           }}
           className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
         >
@@ -213,46 +222,65 @@ export default function Containers() {
                   <td className="px-4 py-3">{c.state || "-"}</td>
                   <td className="px-4 py-3">{c.status || "-"}</td>
                   <td className="px-4 py-3 font-mono text-xs">{c.ports || "-"}</td>
-                  <td className="px-4 py-3 text-right space-x-2">
-                    {["start", "stop", "restart"].map((action) => (
+                  <td className="px-4 py-3 text-right">
+                    <div
+                      className="relative inline-block text-left"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
-                        key={action}
                         type="button"
                         disabled={actingId === c.id}
-                        onClick={() => handleAction(c, action)}
-                        className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs capitalize hover:bg-slate-800 disabled:opacity-50"
+                        onClick={() => setMenuId(menuId === c.id ? null : c.id)}
+                        aria-haspopup="menu"
+                        aria-expanded={menuId === c.id}
+                        className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800 disabled:opacity-50"
                       >
-                        {actingId === c.id ? "..." : action}
+                        {actingId === c.id ? "Working..." : "Actions"}
                       </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setSelected(c)}
-                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800"
-                    >
-                      Details
-                    </button>
-                    <button
-                      type="button"
-                      disabled={logsLoading}
-                      onClick={() => handleLogs(c)}
-                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      Logs
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actingId === c.id || c.protected}
-                      title={
-                        c.protected
-                          ? "Protected container: deletion is blocked"
-                          : "Delete this container"
-                      }
-                      onClick={() => handleAction(c, "delete")}
-                      className="rounded-lg border border-rose-700 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-950 disabled:opacity-40"
-                    >
-                      Delete
-                    </button>
+                      {menuId === c.id && (
+                        <div
+                          role="menu"
+                          aria-label={`Actions for ${c.name || c.id}`}
+                          className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-lg border border-slate-700 bg-slate-900 py-1 text-left shadow-lg"
+                        >
+                          {[
+                            { label: "Start", run: () => handleAction(c, "start") },
+                            { label: "Stop", run: () => handleAction(c, "stop") },
+                            { label: "Restart", run: () => handleAction(c, "restart") },
+                            { label: "Details", run: () => setSelected(c) },
+                            { label: "Logs", run: () => handleLogs(c), disabled: logsLoading },
+                            {
+                              label: "Delete",
+                              run: () => handleAction(c, "delete"),
+                              disabled: actingId === c.id || c.protected,
+                              danger: true,
+                              title: c.protected
+                                ? "Protected container: deletion is blocked"
+                                : "Delete this container",
+                            },
+                          ].map((item) => (
+                            <button
+                              key={item.label}
+                              type="button"
+                              role="menuitem"
+                              disabled={item.disabled}
+                              title={item.title}
+                              onClick={() => {
+                                setMenuId(null);
+                                item.run();
+                              }}
+                              className={`block w-full px-3 py-1.5 text-left text-xs disabled:opacity-40 ${
+                                item.danger
+                                  ? "text-rose-300 hover:bg-rose-950 disabled:hover:bg-transparent"
+                                  : "hover:bg-slate-800"
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))
